@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disaster Management App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Leaflet Map Library -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .sos-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: .8; transform: scale(1.05); }
+        }
+        .lds-ellipsis { display: inline-block; position: relative; width: 40px; height: 40px; }
+        .lds-ellipsis div { position: absolute; top: 18px; width: 7px; height: 7px; border-radius: 50%; background: #fff; animation-timing-function: cubic-bezier(0, 1, 1, 0); }
+        .lds-ellipsis div:nth-child(1) { left: 4px; animation: lds-ellipsis1 0.6s infinite; }
+        .lds-ellipsis div:nth-child(2) { left: 4px; animation: lds-ellipsis2 0.6s infinite; }
+        .lds-ellipsis div:nth-child(3) { left: 16px; animation: lds-ellipsis2 0.6s infinite; }
+        .lds-ellipsis div:nth-child(4) { left: 28px; animation: lds-ellipsis3 0.6s infinite; }
+        @keyframes lds-ellipsis1 { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+        @keyframes lds-ellipsis3 { 0% { transform: scale(1); } 100% { transform: scale(0); } }
+        @keyframes lds-ellipsis2 { 0% { transform: translate(0, 0); } 100% { transform: translate(12px, 0); } }
+        
+        /* Ensure Leaflet map is visible */
+        .leaflet-container {
+            background: #374151; /* bg-gray-700 */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white antialiased">
+
+    <div id="app" class="max-w-md mx-auto min-h-screen bg-gray-800 shadow-lg">
+        
+        <!-- Main Screen -->
+        <main id="home-screen" class="p-4 pb-24">
+            <header class="mb-6">
+                <h1 class="text-3xl font-bold text-cyan-400">Dashboard</h1>
+                <p class="text-gray-400">Location: Kanpur, Uttar Pradesh</p>
+            </header>
+
+            <!-- Alert Section -->
+            <div class="bg-red-500/20 border border-red-500 rounded-lg p-4 mb-6 flex items-start space-x-3">
+                <div class="flex-shrink-0">
+                   <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="font-bold text-red-300">High Alert!</h2>
+                    <p id="alert-message" class="text-gray-300 text-sm">Severe thunderstorm warning issued for your area. Potential for localized flooding in low-lying areas.</p>
+                </div>
+            </div>
+
+            <!-- Map Section -->
+            <div>
+                <div class="flex justify-between items-center mb-3">
+                     <h2 class="text-xl font-semibold">Risk Zone Analysis</h2>
+                     <button id="analyze-zones-btn" class="text-sm bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-2 px-3 rounded-lg transition-colors flex items-center space-x-2">
+                        <span>Analyze Zones ✨</span>
+                        <svg id="analyze-zones-icon" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13V7m0 13a2 2 0 012-2h2a2 2 0 012 2m-4 0h4m0 0a2 2 0 002-2h-4a2 2 0 00-2 2z" />
+                        </svg>
+                        <div id="analyze-zones-loader" class="hidden animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    </button>
+                </div>
+                <div id="map" class="h-80 rounded-lg z-0"></div>
+                 <div id="map-legend" class="hidden mt-2 text-xs flex justify-end space-x-4">
+                    <div class="flex items-center"><span class="h-3 w-3 rounded-full bg-red-500 mr-2"></span>High-Risk Zone</div>
+                    <div class="flex items-center"><span class="h-3 w-3 rounded-full bg-green-500 mr-2"></span>Safer Zone</div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Module 1 Screen -->
+        <main id="module1-screen" class="hidden p-4 pb-24">
+            <header class="mb-6 flex items-center">
+                <button class="nav-back p-2 rounded-full hover:bg-gray-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg>
+                </button>
+                <h1 class="text-2xl font-bold text-cyan-400 ml-4">Information Hub</h1>
+            </header>
+             <div class="mb-6">
+                <div class="flex justify-between items-center mb-3">
+                    <h2 class="text-xl font-semibold">AI Assistant</h2>
+                    <button id="get-safety-tip" class="text-sm bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-2 px-3 rounded-lg transition-colors">Get Safety Tip ✨</button>
+                </div>
+                <div class="bg-gray-700 rounded-lg p-4 h-64 flex flex-col">
+                    <div id="chat-window" class="flex-grow overflow-y-auto space-y-4 pr-2">
+                        <div class="flex justify-start"><div class="bg-gray-600 rounded-lg p-3 max-w-xs text-sm"><p>Hello! I'm your AI safety assistant. Ask me anything about the current situation or for safety advice.</p></div></div>
+                    </div>
+                    <form id="chat-form" class="mt-4 flex items-center space-x-2">
+                        <input type="text" id="chat-input" placeholder="Ask for safety advice..." class="w-full bg-gray-800 border border-gray-600 rounded-lg py-2 px-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                        <button type="submit" class="bg-cyan-500 hover:bg-cyan-600 text-white p-2 rounded-lg"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" /></svg></button>
+                    </form>
+                </div>
+            </div>
+        </main>
+
+        <!-- Module 2 Screen -->
+        <main id="module2-screen" class="hidden p-4 flex flex-col h-screen pb-24">
+             <header class="mb-6 flex items-center flex-shrink-0">
+                <button class="nav-back p-2 rounded-full hover:bg-gray-700"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" /></svg></button>
+                <h1 class="text-2xl font-bold text-red-400 ml-4">Emergency SOS</h1>
+            </header>
+            <div class="bg-yellow-500/20 border border-yellow-500 rounded-lg p-4 mb-8 flex-shrink-0">
+                <h2 class="font-bold text-yellow-300">Important Advisory</h2>
+                <p class="text-gray-300 text-sm">Press the SOS button only in a life-threatening emergency. Your location will be sent to authorities.</p>
+            </div>
+            <div class="flex-grow flex items-center justify-center">
+                <button id="sos-button" class="w-48 h-48 bg-red-600 rounded-full flex flex-col items-center justify-center text-white font-bold shadow-2xl shadow-red-500/30 sos-pulse transform transition-transform duration-200 active:scale-95">
+                    <span class="text-5xl">SOS</span>
+                    <span id="sos-status" class="text-sm mt-1">Press to Activate</span>
+                </button>
+            </div>
+            <!-- AI Message Drafting Section -->
+            <div id="ai-message-drafter" class="hidden mt-8 flex-shrink-0">
+                <h3 class="text-lg font-semibold text-center mb-3">Emergency Contact Message</h3>
+                <div class="bg-gray-700 rounded-lg p-4">
+                    <button id="draft-message-btn" class="w-full text-md bg-cyan-500 hover:bg-cyan-600 text-white font-bold py-2 px-4 rounded-lg transition-colors flex items-center justify-center space-x-2 mb-3">
+                        <span>Draft Message with AI ✨</span>
+                        <div id="draft-loader" class="hidden animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                    </button>
+                    <textarea id="emergency-message" class="w-full bg-gray-800 border border-gray-600 rounded-lg p-2 text-white h-24" readonly placeholder="AI will generate a message here..."></textarea>
+                    <div class="flex justify-end mt-2">
+                        <button id="copy-message-btn" class="text-sm bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-3 rounded-lg transition-colors">Copy Message</button>
+                        <span id="copy-feedback" class="text-sm text-green-400 ml-3 py-2 hidden">Copied!</span>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Bottom Navigation -->
+        <nav class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-gray-900/80 backdrop-blur-sm border-t border-gray-700">
+            <div class="flex justify-around items-center h-16">
+                <button data-target="home-screen" class="nav-btn flex flex-col items-center justify-center text-cyan-400 w-full"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" /></svg><span class="text-xs mt-1">Home</span></button>
+                <button data-target="module1-screen" class="nav-btn flex flex-col items-center justify-center text-gray-400 w-full"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg><span class="text-xs mt-1">Module 1</span></button>
+                <button data-target="module2-screen" class="nav-btn flex flex-col items-center justify-center text-gray-400 w-full"><svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" /></svg><span class="text-xs mt-1">Module 2</span></button>
+            </div>
+        </nav>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            let map;
+            let zoneLayer;
+            const screens = document.querySelectorAll('main');
+            const navButtons = document.querySelectorAll('.nav-btn');
+            const backButtons = document.querySelectorAll('.nav-back');
+            const sosButton = document.getElementById('sos-button');
+            const sosStatus = document.getElementById('sos-status');
+            const analyzeZonesBtn = document.getElementById('analyze-zones-btn');
+            
+            // AI Chat elements
+            const chatWindow = document.getElementById('chat-window');
+            const chatForm = document.getElementById('chat-form');
+            const chatInput = document.getElementById('chat-input');
+            const getSafetyTipBtn = document.getElementById('get-safety-tip');
+            
+            // AI Message Drafter elements
+            const aiMessageDrafter = document.getElementById('ai-message-drafter');
+            const draftMessageBtn = document.getElementById('draft-message-btn');
+            const emergencyMessageTextarea = document.getElementById('emergency-message');
+            const copyMessageBtn = document.getElementById('copy-message-btn');
+            const copyFeedback = document.getElementById('copy-feedback');
+
+            function initMap() {
+                if (map) return;
+                map = L.map('map').setView([26.4499, 80.3319], 12); // Centered on Kanpur
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                }).addTo(map);
+                zoneLayer = L.layerGroup().addTo(map);
+            }
+
+            function showScreen(screenId) {
+                screens.forEach(screen => screen.classList.add('hidden'));
+                const targetScreen = document.getElementById(screenId);
+                if (targetScreen) targetScreen.classList.remove('hidden');
+                
+                navButtons.forEach(btn => {
+                    btn.classList.toggle('text-cyan-400', btn.dataset.target === screenId);
+                    btn.classList.toggle('text-gray-400', btn.dataset.target !== screenId);
+                });
+
+                if (screenId === 'home-screen') {
+                    setTimeout(() => {
+                        initMap();
+                        if (map) map.invalidateSize();
+                    }, 0);
+                }
+            }
+            
+            navButtons.forEach(button => button.addEventListener('click', () => showScreen(button.dataset.target)));
+            backButtons.forEach(button => button.addEventListener('click', () => showScreen('home-screen')));
+            
+            sosButton.addEventListener('click', () => {
+                sosButton.disabled = true;
+                sosButton.classList.remove('sos-pulse', 'bg-red-600');
+                sosButton.classList.add('bg-green-600');
+                sosStatus.textContent = 'ACTIVATED';
+                let countdown = 3;
+                const interval = setInterval(() => {
+                   sosStatus.textContent = `SENT! (${countdown})`;
+                   if (--countdown < 0) {
+                       clearInterval(interval);
+                       sosStatus.textContent = 'Authorities Notified';
+                       aiMessageDrafter.classList.remove('hidden'); // Show AI message drafter
+                   }
+                }, 1000);
+            });
+
+            // --- Gemini API ---
+            const API_KEY = "";
+            const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+
+            async function callGeminiAPI(userPrompt, systemPrompt) {
+                try {
+                    const payload = {
+                        contents: [{ parts: [{ text: userPrompt }] }],
+                        systemInstruction: { parts: [{ text: systemPrompt }] }
+                    };
+                    const response = await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+                    if (candidate && candidate.content?.parts?.[0]?.text) {
+                        return candidate.content.parts[0].text;
+                    } else {
+                        throw new Error("No valid response from API.");
+                    }
+                } catch (error) {
+                    console.error("API call failed:", error);
+                    return null;
+                }
+            }
+            
+            // --- Map Zone Analysis ---
+            analyzeZonesBtn.addEventListener('click', async () => {
+                const loader = document.getElementById('analyze-zones-loader');
+                const icon = document.getElementById('analyze-zones-icon');
+                
+                loader.classList.remove('hidden');
+                icon.classList.add('hidden');
+                analyzeZonesBtn.disabled = true;
+
+                const alertText = document.getElementById('alert-message').textContent;
+                const systemPrompt = `You are a disaster risk assessment AI. Based on the alert for Kanpur, Uttar Pradesh, India, identify 3 hypothetical high-risk (red) areas and 3 safer (green) areas. High-risk areas might be low-lying, near the Ganges river, or have dense, old infrastructure. Safer areas should be on higher ground, have modern infrastructure, or be designated shelters. Provide the response as a valid JSON array of objects only, without any other text or markdown formatting. Each object must have keys: "name" (string), "lat" (number), "lng" (number), "type" (string: "red" or "green"), and "reason" (string).`;
+                const userPrompt = `Alert: "${alertText}"`;
+
+                const responseText = await callGeminiAPI(userPrompt, systemPrompt);
+                
+                if (responseText) {
+                    try {
+                        const zones = JSON.parse(responseText.trim());
+                        updateMapWithZones(zones);
+                    } catch (e) {
+                        console.error("Failed to parse JSON from Gemini response:", e, responseText);
+                        alert("Could not retrieve zone data. The AI returned an invalid format.");
+                    }
+                } else {
+                    alert("Failed to get a response from the AI for zone analysis.");
+                }
+
+                loader.classList.add('hidden');
+                icon.classList.remove('hidden');
+                analyzeZonesBtn.disabled = false;
+            });
+
+            function updateMapWithZones(zones) {
+                zoneLayer.clearLayers();
+                if (!zones || zones.length === 0) return;
+                zones.forEach(zone => {
+                    const color = zone.type === 'red' ? '#EF4444' : '#22C55E';
+                    const circle = L.circle([zone.lat, zone.lng], { color, fillColor: color, fillOpacity: 0.5, radius: 500 }).addTo(zoneLayer);
+                    circle.bindPopup(`<b>${zone.name} (${zone.type === 'red' ? 'High-Risk' : 'Safer'})</b><br>${zone.reason}`);
+                });
+                document.getElementById('map-legend').classList.remove('hidden');
+                const bounds = L.latLngBounds(zones.map(z => [z.lat, z.lng]));
+                map.fitBounds(bounds.pad(0.1));
+            }
+
+            // --- AI Message Drafter Logic ---
+            draftMessageBtn.addEventListener('click', async () => {
+                const loader = document.getElementById('draft-loader');
+                loader.classList.remove('hidden');
+                draftMessageBtn.disabled = true;
+                emergencyMessageTextarea.value = "Generating message...";
+
+                const alertText = document.getElementById('alert-message').textContent;
+                const systemPrompt = "You are an emergency communications assistant. Your task is to generate a brief, clear, and calm emergency message (under 160 characters) that a user can send to their family or friends. The message must be based on the provided alert and location.";
+                const userPrompt = `I have activated my SOS. Please draft an emergency message for me to send. My location is Kanpur, Uttar Pradesh. The current emergency alert is: "${alertText}"`;
+                
+                const responseText = await callGeminiAPI(userPrompt, systemPrompt);
+                
+                emergencyMessageTextarea.value = responseText || "Sorry, I couldn't draft a message right now. Please describe your situation to your contacts.";
+                
+                loader.classList.add('hidden');
+                draftMessageBtn.disabled = false;
+            });
+            
+            copyMessageBtn.addEventListener('click', () => {
+                emergencyMessageTextarea.select();
+                document.execCommand('copy');
+                copyFeedback.classList.remove('hidden');
+                setTimeout(() => copyFeedback.classList.add('hidden'), 2000);
+            });
+
+            // --- AI Chat Logic ---
+            const CHAT_SYSTEM_PROMPT = "You are a calm, reassuring, and knowledgeable AI assistant for a disaster management app. Your primary goal is to provide clear, concise, and actionable safety information. Do not provide medical advice. Keep responses brief. The current location is Kanpur, Uttar Pradesh, India.";
+            
+            function addMessageToChat(message, sender) {
+                const messageWrapper = document.createElement('div');
+                messageWrapper.className = `flex ${sender === 'user' ? 'justify-end' : 'justify-start'}`;
+                const messageBubble = document.createElement('div');
+                messageBubble.className = `rounded-lg p-3 max-w-xs text-sm ${sender === 'user' ? 'bg-cyan-600' : 'bg-gray-600'}`;
+                messageBubble.innerHTML = `<p>${message}</p>`;
+                messageWrapper.appendChild(messageBubble);
+                chatWindow.appendChild(messageWrapper);
+                chatWindow.scrollTop = chatWindow.scrollHeight;
+            }
+
+            function showLoadingIndicator() {
+                const loadingBubble = document.createElement('div');
+                loadingBubble.id = 'loading-bubble';
+                loadingBubble.className = 'flex justify-start';
+                loadingBubble.innerHTML = `<div class="bg-gray-600 rounded-lg p-3 max-w-xs text-sm"><div class="lds-ellipsis"><div></div><div></div><div></div><div></div></div></div>`;
+                chatWindow.appendChild(loadingBubble);
+                chatWindow.scrollTop = chatWindow.scrollHeight;
+            }
+
+            function removeLoadingIndicator() {
+                document.getElementById('loading-bubble')?.remove();
+            }
+
+            chatForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const userInput = chatInput.value.trim();
+                if (!userInput) return;
+                addMessageToChat(userInput, 'user');
+                chatInput.value = '';
+                showLoadingIndicator();
+                const aiResponse = await callGeminiAPI(userInput, CHAT_SYSTEM_PROMPT);
+                removeLoadingIndicator();
+                addMessageToChat(aiResponse || "Sorry, I couldn't get a response.", 'ai');
+            });
+
+            getSafetyTipBtn.addEventListener('click', async () => {
+                const prompt = `Based on this alert: "${document.getElementById('alert-message').textContent}", give me one critical and actionable safety tip.`;
+                addMessageToChat("Getting a safety tip...", 'user');
+                showLoadingIndicator();
+                const aiResponse = await callGeminiAPI(prompt, CHAT_SYSTEM_PROMPT);
+                removeLoadingIndicator();
+                addMessageToChat(aiResponse || "Sorry, I couldn't get a response.", 'ai');
+            });
+
+            // Initial setup
+            showScreen('home-screen');
+        });
+    </script>
+</body>
+</html>
